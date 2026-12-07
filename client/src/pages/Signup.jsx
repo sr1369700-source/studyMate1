@@ -1,15 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
-import { User, Mail, Lock, UserPlus, Chrome, KeyRound, ArrowLeft, CheckCircle2, RefreshCw, Clock } from 'lucide-react';
-import { GoogleLogin } from '@react-oauth/google';
+import { User, Mail, Lock, KeyRound, ArrowLeft, CheckCircle2, RefreshCw, Clock } from 'lucide-react';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import { useAuth } from '../context/AuthContext';
 
 import { API_URL } from '../config/api';
 
 export default function Signup() {
   const navigate = useNavigate();
-  const { googleLogin } = useAuth();
+  const { setAuthUser } = useAuth();
   const [step, setStep] = useState('form'); // 'form' | 'otp'
   const [formData, setFormData] = useState({
     firstName: '',
@@ -124,7 +124,7 @@ export default function Signup() {
         email: formData.email.trim(),
         password: formData.password,
         userType: formData.userType
-      }, { withCredentials: true, timeout: 15000 });
+      }, { withCredentials: true, timeout: 45000 });
 
       if (response.data.success) {
         setStep('otp');
@@ -211,9 +211,12 @@ export default function Signup() {
       const response = await axios.post(API_URL + '/api/verify-email/verify-otp', {
         email: formData.email.trim(),
         otp: code
-      }, { withCredentials: true, timeout: 15000 });
+      }, { withCredentials: true, timeout: 45000 });
 
       if (response.data.success) {
+        if (response.data.user) {
+          setAuthUser(response.data.user, response.data.token);
+        }
         setSuccessMessage('Account verified successfully! Redirecting to dashboard...');
         setTimeout(() => {
           navigate('/app/dashboard');
@@ -240,7 +243,7 @@ export default function Signup() {
     try {
       const response = await axios.post(API_URL + '/api/verify-email/resend-otp', {
         email: formData.email.trim()
-      }, { withCredentials: true, timeout: 15000 });
+      }, { withCredentials: true, timeout: 45000 });
 
       if (response.data.success) {
         setTimeLeft(600);
@@ -351,54 +354,13 @@ export default function Signup() {
         {step === 'form' && (
           <div>
             {/* Continue with Google */}
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px', width: '100%' }}>
-              <GoogleLogin
-                onSuccess={async (credentialResponse) => {
-                  try {
-                    if (!credentialResponse || !credentialResponse.credential) {
-                      setError('Failed to get credentials from Google.');
-                      return;
-                    }
-                    const base64Url = credentialResponse.credential.split('.')[1];
-                    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-                    const jsonPayload = decodeURIComponent(
-                      atob(base64)
-                        .split('')
-                        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                        .join('')
-                    );
-                    const decoded = JSON.parse(jsonPayload);
-
-                    const result = await googleLogin({
-                      email: decoded.email,
-                      name: decoded.name || decoded.given_name || 'Google User',
-                      picture: decoded.picture,
-                      sub: decoded.sub,
-                    });
-
-                    if (result.success) {
-                      navigate('/app/dashboard');
-                    } else {
-                      setError(result.errors?.[0] || 'Google Sign-In failed');
-                    }
-                  } catch (err) {
-                    console.error('Google signup error:', err);
-                    setError('Google Sign-In failed. Please continue with email and password below.');
-                  }
-                }}
-                onError={() => {
-                  setError('Google Sign-In failed or was cancelled. Please try again.');
-                }}
-                useOneTap={false}
-                theme="outline"
-                size="large"
-                width="360"
-                text="signup_with"
+            <div style={{ marginBottom: '16px', width: '100%' }}>
+              <GoogleAuthButton
+                label="Continue with Google"
+                onSuccessNavigate={() => navigate('/app/dashboard')}
+                onError={(msg) => setError(msg)}
               />
             </div>
-            <p style={{ marginTop: '-8px', marginBottom: '16px', fontSize: '11px', color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.4 }}>
-              Note: Google OAuth requires authorized domain origin. If origin mismatch occurs, use email registration below.
-            </p>
 
             {/* OR Divider */}
             <div style={{ display: 'flex', alignItems: 'center', margin: '20px 0' }}>

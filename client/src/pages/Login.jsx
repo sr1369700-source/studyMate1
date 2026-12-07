@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
-import { Mail, Lock, LogIn, Chrome, Sparkles } from 'lucide-react';
-import { GoogleLogin } from '@react-oauth/google';
+import { Mail, Lock, LogIn, Sparkles } from 'lucide-react';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import { useAuth } from '../context/AuthContext';
 
 import { API_URL } from '../config/api';
 
 export default function Login() {
   const navigate = useNavigate();
-  const { login, googleLogin, setAuthUser } = useAuth();
+  const { setAuthUser } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: ''
@@ -45,10 +45,7 @@ export default function Login() {
       }, { withCredentials: true, timeout: 8000 });
 
       if (response.data.success && response.data.user) {
-        localStorage.setItem('user', JSON.stringify(response.data.user));
-        if (setAuthUser) {
-          setAuthUser(response.data.user);
-        }
+        setAuthUser(response.data.user, response.data.token);
         navigate('/app/dashboard');
       } else {
         throw new Error(response.data.message || 'Demo login failed');
@@ -92,7 +89,7 @@ export default function Login() {
 
       if (response.data.success) {
         if (response.data.user) {
-          localStorage.setItem('user', JSON.stringify(response.data.user));
+          setAuthUser(response.data.user, response.data.token);
         }
         navigate('/app/dashboard');
       }
@@ -249,52 +246,12 @@ export default function Login() {
           </div>
 
           {/* Continue with Google */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '16px', width: '100%' }}>
-            <GoogleLogin
-              onSuccess={async (credentialResponse) => {
-                try {
-                  if (!credentialResponse || !credentialResponse.credential) {
-                    setError('Failed to get credentials from Google.');
-                    return;
-                  }
-                  const base64Url = credentialResponse.credential.split('.')[1];
-                  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-                  const jsonPayload = decodeURIComponent(
-                    atob(base64)
-                      .split('')
-                      .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                      .join('')
-                  );
-                  const decoded = JSON.parse(jsonPayload);
-
-                  const result = await googleLogin({
-                    email: decoded.email,
-                    name: decoded.name || decoded.given_name || 'Google User',
-                    picture: decoded.picture,
-                    sub: decoded.sub,
-                  });
-
-                  if (result.success) {
-                    navigate('/app/dashboard');
-                  } else {
-                    setError(result.errors?.[0] || 'Google Sign-In failed');
-                  }
-                } catch (err) {
-                  console.error('Google login error:', err);
-                  setError('Google Sign-In failed. Please sign in with email and password.');
-                }
-              }}
-              onError={() => {
-                setError('Google Sign-In failed. Note: Authorized JavaScript origin required in Google Cloud.');
-              }}
-              useOneTap={false}
-              theme="outline"
-              size="large"
-              width="360"
+          <div style={{ marginBottom: '16px', width: '100%' }}>
+            <GoogleAuthButton
+              label="Continue with Google"
+              onSuccessNavigate={() => navigate('/app/dashboard')}
+              onError={(msg) => setError(msg)}
             />
-            <p style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.4 }}>
-              Note: Google OAuth requires authorized domain origin. If origin mismatch occurs, use One-Click Demo above.
-            </p>
           </div>
 
           {/* OR Divider */}

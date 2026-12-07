@@ -153,10 +153,13 @@ app.use(session({
 
 
 
+const { attachBearerAuth } = require('./utils/jwtAuth');
+
 app.use((req, res, next) => {
   req.isLoggedIn = req.session.isLoggedIn
   next();
 })
+app.use(attachBearerAuth);
 
 // Health check and diagnostic endpoint
 app.get('/api/health', (req, res) => {

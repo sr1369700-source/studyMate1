@@ -2,13 +2,39 @@ import axios from 'axios';
 
 import { API_URL } from '../config/api';
 
+export const TOKEN_STORAGE_KEY = 'studymate_token';
+
+const attachAuthHeader = (config) => {
+  const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
+  if (!token) return config;
+
+  const targetUrl = config.url || '';
+  const isBackendRequest =
+    config.baseURL === API_URL ||
+    targetUrl.startsWith(API_URL) ||
+    targetUrl.startsWith('/api/');
+
+  if (isBackendRequest) {
+    config.headers = config.headers || {};
+    if (!config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return config;
+};
+
+axios.interceptors.request.use(attachAuthHeader);
+
 const api = axios.create({
   baseURL: API_URL,
   withCredentials: true,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+api.interceptors.request.use(attachAuthHeader);
 
 export const checkSession = () => api.get('/api/auth/check-session');
 export const login = (email, password) => api.post('/api/auth/login', { email, password });

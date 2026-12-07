@@ -1,5 +1,5 @@
 import { createContext, useState, useEffect, useContext } from 'react';
-import { checkSession, login as loginApi, googleLogin as googleLoginApi, logout as logoutApi } from '../services/api';
+import { checkSession, login as loginApi, googleLogin as googleLoginApi, logout as logoutApi, TOKEN_STORAGE_KEY } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -31,12 +31,24 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const setAuthUser = (userData, token) => {
+    setUser(userData);
+    setIsLoggedIn(Boolean(userData));
+    if (userData) {
+      localStorage.setItem('user', JSON.stringify(userData));
+    } else {
+      localStorage.removeItem('user');
+    }
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    }
+  };
+
   const login = async (email, password) => {
     try {
       const response = await loginApi(email, password);
       if (response.data.success) {
-        setUser(response.data.user);
-        setIsLoggedIn(true);
+        setAuthUser(response.data.user, response.data.token);
         return { success: true };
       }
       return { success: false, errors: response.data.errors };
@@ -52,8 +64,7 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await googleLoginApi(googlePayload);
       if (response.data.success) {
-        setUser(response.data.user);
-        setIsLoggedIn(true);
+        setAuthUser(response.data.user, response.data.token);
         return { success: true };
       }
       return {
@@ -72,20 +83,18 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     try {
       await logoutApi();
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem('user');
       setUser(null);
       setIsLoggedIn(false);
       return { success: true };
     } catch (error) {
       console.error('Error logging out:', error);
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem('user');
+      setUser(null);
+      setIsLoggedIn(false);
       return { success: false };
-    }
-  };
-
-  const setAuthUser = (userData) => {
-    setUser(userData);
-    setIsLoggedIn(true);
-    if (userData) {
-      localStorage.setItem('user', JSON.stringify(userData));
     }
   };
 
@@ -96,6 +105,7 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {

@@ -3,17 +3,12 @@ const router = express.Router();
 const User = require('../models/user');
 
 
-const requireAuth = (req, res, next) => {
-  if (!req.session.isLoggedIn || !req.session.user) {
-    return res.status(401).json({ success: false, error: 'Not authenticated' });
-  }
-  next();
-};
+const { requireAuth, getRequestUser } = require('../middleware/auth');
 
 // Get user stats
 router.get('/stats', requireAuth, async (req, res) => {
   try {
-    const user = await User.findById(req.session.user._id);
+    const user = await User.findById(req.authUser._id);
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
@@ -79,7 +74,7 @@ router.post('/track-time', requireAuth, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid time value' });
     }
 
-    const user = await User.findById(req.session.user._id);
+    const user = await User.findById(req.authUser._id);
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
@@ -133,7 +128,7 @@ router.post('/track-time', requireAuth, async (req, res) => {
 // Increment quiz completed
 router.post('/increment-quiz', requireAuth, async (req, res) => {
   try {
-    const user = await User.findById(req.session.user._id);
+    const user = await User.findById(req.authUser._id);
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
@@ -167,7 +162,7 @@ router.post('/increment-quiz', requireAuth, async (req, res) => {
 // Increment materials reviewed
 router.post('/increment-material', requireAuth, async (req, res) => {
   try {
-    const user = await User.findById(req.session.user._id);
+    const user = await User.findById(req.authUser._id);
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
@@ -201,7 +196,7 @@ router.post('/increment-material', requireAuth, async (req, res) => {
 // Increment AI conversations
 router.post('/increment-conversation', requireAuth, async (req, res) => {
   try {
-    const user = await User.findById(req.session.user._id);
+    const user = await User.findById(req.authUser._id);
     if (!user) {
       return res.status(404).json({ success: false, error: 'User not found' });
     }
@@ -273,8 +268,9 @@ router.get('/retention-insights', async (req, res) => {
     let isDemo = true;
     let userName = 'Demo Student';
 
-    if (req.session?.isLoggedIn && req.session?.user?._id) {
-      const user = await User.findById(req.session.user._id);
+    const authUser = getRequestUser(req);
+    if (authUser?._id) {
+      const user = await User.findById(authUser._id);
       if (user) {
         isDemo = false;
         userName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email;

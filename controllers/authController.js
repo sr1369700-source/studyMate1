@@ -1,6 +1,7 @@
 const { check, validationResult } = require("express-validator");
 const User = require("../models/user");
 const bcrypt = require("bcryptjs");
+const { signAuthToken, getRequestUser, verifyGoogleCredential } = require("../utils/jwtAuth");
 
 exports.getLogin = (req, res, next) => {
   res.json({
@@ -21,16 +22,18 @@ exports.getSignup = (req, res, next) => {
 };
 
 exports.checkSession = (req, res, next) => {
-  if (req.isLoggedIn && req.session.user) {
+  const user = getRequestUser(req);
+  if (user) {
     res.json({
       success: true,
       isLoggedIn: true,
       user: {
-        _id: req.session.user._id,
-        firstName: req.session.user.firstName,
-        lastName: req.session.user.lastName,
-        email: req.session.user.email,
-        userType: req.session.user.userType,
+        _id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        userType: user.userType,
+        profilePicture: user.profilePicture || '',
       },
     });
   } else {
@@ -121,11 +124,13 @@ exports.postSignup = [
       res.status(201).json({
         success: true,
         message: "User created successfully",
+        token: signAuthToken(user),
         user: {
           _id: user._id,
           firstName: user.firstName,
           lastName: user.lastName,
           email: user.email,
+          userType: user.userType,
         },
       });
     } catch (err) {
@@ -214,6 +219,7 @@ exports.postLogin = async (req, res, next) => {
     res.json({
       success: true,
       message: "Login successful",
+      token: signAuthToken(user),
       user: {
         _id: user._id,
         firstName: user.firstName,
@@ -243,17 +249,19 @@ exports.postLogout = (req, res, next) => {
 }
 
 exports.postGoogleLogin = async (req, res, next) => {
-  const { email, name, picture, sub } = req.body;
-  if (!email) {
+  const { credential, accessToken } = req.body || {};
+  if (!credential && !accessToken) {
     return res.status(422).json({
       success: false,
-      error: "Google login failed: missing email",
-      message: "Google login failed: missing email from Google account",
-      errors: ["Missing email from Google account"],
+      error: "Google login failed: missing token",
+      message: "Google login failed: missing Google credential or access token",
+      errors: ["Missing Google credential or access token"],
     });
   }
 
   try {
+    const verified = await verifyGoogleCredential({ credential, accessToken });
+    const { email, name, picture, sub } = verified;
     const normalizedEmail = normalizeUserEmail(email);
     const rawLower = email.trim().toLowerCase();
 
@@ -279,6 +287,7 @@ exports.postGoogleLogin = async (req, res, next) => {
         authProvider: 'google',
         authMethod: 'google',
         profilePicture: picture || '',
+        emailVerified: true,
         userType: 'guest'
       });
       await user.save();
@@ -304,6 +313,7 @@ exports.postGoogleLogin = async (req, res, next) => {
     res.json({
       success: true,
       message: "Google login successful",
+      token: signAuthToken(user),
       user: {
         _id: user._id,
         firstName: user.firstName,
@@ -315,7 +325,7 @@ exports.postGoogleLogin = async (req, res, next) => {
     });
   } catch (err) {
     console.error('Google login error:', err);
-    res.status(500).json({
+    res.status(401).json({
       success: false,
       error: err.message || "Failed to process Google sign-in",
       message: err.message || "Failed to process Google sign-in",

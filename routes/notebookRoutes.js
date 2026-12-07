@@ -3,21 +3,12 @@ const router = express.Router();
 const Notebook = require('../models/notebook');
 const User = require('../models/user');
 
-// Middleware to check if user is logged in
-const requireAuth = (req, res, next) => {
-  console.log('Auth check - isLoggedIn:', req.session?.isLoggedIn, 'user:', !!req.session?.user);
-  if (!req.session.isLoggedIn || !req.session.user) {
-    console.log('Auth failed - returning 401');
-    return res.status(401).json({ success: false, error: 'Not authenticated' });
-  }
-  console.log('Auth passed for user:', req.session.user._id);
-  next();
-};
+const { requireAuth } = require('../middleware/auth');
 
 // Get all notebooks for the current user
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const notebooks = await Notebook.find({ user: req.session.user._id })
+    const notebooks = await Notebook.find({ user: req.authUser._id })
       .sort({ createdAt: -1 })
       .limit(50);
     
@@ -42,7 +33,7 @@ router.get('/', requireAuth, async (req, res) => {
 // Get recent notebooks (last 10)
 router.get('/recent', requireAuth, async (req, res) => {
   try {
-    const notebooks = await Notebook.find({ user: req.session.user._id })
+    const notebooks = await Notebook.find({ user: req.authUser._id })
       .sort({ createdAt: -1 })
       .limit(10);
     
@@ -65,7 +56,7 @@ router.get('/recent', requireAuth, async (req, res) => {
 router.get('/featured', requireAuth, async (req, res) => {
   try {
     const notebooks = await Notebook.find({ 
-      user: req.session.user._id,
+      user: req.authUser._id,
       isFeatured: true 
     })
       .sort({ createdAt: -1 })
@@ -99,7 +90,7 @@ router.get('/search', requireAuth, async (req, res) => {
     
     // Search in title, summary, and category using regex (case-insensitive)
     const notebooks = await Notebook.find({
-      user: req.session.user._id,
+      user: req.authUser._id,
       $or: [
         { title: { $regex: searchQuery, $options: 'i' } },
         { summary: { $regex: searchQuery, $options: 'i' } },
@@ -218,7 +209,7 @@ const DEFAULT_OBSIDIAN_SEEDS = [
 // Get complete knowledge graph data for user (Nodes, Edges, Tags, Folders)
 router.get('/graph/data', requireAuth, async (req, res) => {
   try {
-    const userId = req.session.user._id;
+    const userId = req.authUser._id;
     let notebooks = await Notebook.find({ user: userId }).sort({ createdAt: -1 });
 
     // If user has no notebooks yet, generate initial knowledge vault notes for them
@@ -416,7 +407,7 @@ router.get('/graph/data', requireAuth, async (req, res) => {
 // Auto-link all notes across user vault
 router.post('/graph/auto-link', requireAuth, async (req, res) => {
   try {
-    const userId = req.session && req.session.user ? req.session.user._id : null;
+    const userId = req.authUser._id;
     if (!userId) {
       return res.status(401).json({ success: false, error: 'Not authenticated' });
     }
@@ -471,7 +462,7 @@ router.post('/graph/auto-link', requireAuth, async (req, res) => {
 // Seed starter connected knowledge vault notes for user
 router.post('/graph/seed', requireAuth, async (req, res) => {
   try {
-    const userId = req.session.user._id;
+    const userId = req.authUser._id;
     let seededCount = 0;
     for (const seed of DEFAULT_OBSIDIAN_SEEDS) {
       const existing = await Notebook.findOne({ user: userId, title: seed.title });
@@ -507,7 +498,7 @@ router.post('/graph/seed', requireAuth, async (req, res) => {
 // Get backlinks and unlinked mentions for a specific notebook
 router.get('/:id/backlinks', requireAuth, async (req, res) => {
   try {
-    const userId = req.session.user._id;
+    const userId = req.authUser._id;
     const currentNote = await Notebook.findOne({ _id: req.params.id, user: userId });
 
     if (!currentNote) {
@@ -576,7 +567,7 @@ router.get('/:id', requireAuth, async (req, res) => {
   try {
     const notebook = await Notebook.findOne({ 
       _id: req.params.id,
-      user: req.session.user._id 
+      user: req.authUser._id 
     });
     
     if (!notebook) {
@@ -623,7 +614,7 @@ router.post('/', requireAuth, async (req, res) => {
     const links = extractWikiLinks(noteContent).map(targetTitle => ({ targetTitle }));
 
     const notebook = new Notebook({
-      user: req.session.user._id,
+      user: req.authUser._id,
       title: title.trim(),
       originalText: originalText || noteContent,
       content: noteContent,
@@ -641,7 +632,7 @@ router.post('/', requireAuth, async (req, res) => {
     await notebook.save();
 
     // Update user stats
-    const user = await User.findById(req.session.user._id);
+    const user = await User.findById(req.authUser._id);
     if (user) {
       if (!user.stats) {
         user.stats = { materialsReviewed: 0 };
@@ -692,7 +683,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (isFeatured !== undefined) updateFields.isFeatured = isFeatured;
 
     const notebook = await Notebook.findOneAndUpdate(
-      { _id: req.params.id, user: req.session.user._id },
+      { _id: req.params.id, user: req.authUser._id },
       { $set: updateFields },
       { new: true }
     );
@@ -727,7 +718,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const notebook = await Notebook.findOneAndDelete({ 
       _id: req.params.id,
-      user: req.session.user._id 
+      user: req.authUser._id 
     });
 
     if (!notebook) {
@@ -746,7 +737,7 @@ router.patch('/:id/toggle-featured', requireAuth, async (req, res) => {
   try {
     const notebook = await Notebook.findOne({ 
       _id: req.params.id,
-      user: req.session.user._id 
+      user: req.authUser._id 
     });
 
     if (!notebook) {

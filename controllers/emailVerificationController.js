@@ -1,4 +1,5 @@
 const User = require('../models/user');
+const { signAuthToken } = require('../utils/jwtAuth');
 const bcrypt = require('bcryptjs');
 const { generateOTP, sendOTPEmail } = require('../utils/otpService');
 const { 
@@ -185,6 +186,7 @@ exports.verifyOTP = async (req, res) => {
     res.json({
       success: true,
       message: 'Email verified successfully! Welcome to StudyMate.',
+      token: signAuthToken(user),
       user: {
         id: user._id,
         _id: user._id,
