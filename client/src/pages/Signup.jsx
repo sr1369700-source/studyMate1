@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
-import { User, Mail, Lock, KeyRound, ArrowLeft, CheckCircle2, RefreshCw, Clock } from 'lucide-react';
+import { User, Mail, Lock, UserPlus, KeyRound, ArrowLeft, CheckCircle2, RefreshCw, Clock } from 'lucide-react';
 import GoogleAuthButton from '../components/GoogleAuthButton';
 import { useAuth } from '../context/AuthContext';
 
